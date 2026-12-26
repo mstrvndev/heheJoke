@@ -1,1 +1,50 @@
-JEVycm9yQWN0aW9uUHJlZmVyZW5jZSA9ICJTaWxlbnRseUNvbnRpbnVlIg0KDQokRGVzdERpciA9ICIkZW52OkFQUERBVEFcVVNCQXJteUtuaWZlQWdlbnQiDQoNCldyaXRlLUhvc3QgIlN0b3BwaW5nIEFnZW50IHByb2Nlc3Nlcy4uLiINClN0b3AtUHJvY2VzcyAtTmFtZSAiUG9ydGFibGVBcHAiIC1Gb3JjZQ0KU3RvcC1Qcm9jZXNzIC1OYW1lICJydW5kbGwzMiIgLUZvcmNlDQpHZXQtUHJvY2VzcyAtTmFtZSAiTG9nb25VSSIgfCBXaGVyZS1PYmplY3Qgew0KICAgICRfLlBhdGggLWFuZCAkXy5QYXRoLlN0YXJ0c1dpdGgoJERlc3REaXIsIFtTeXN0ZW0uU3RyaW5nQ29tcGFyaXNvbl06Ok9yZGluYWxJZ25vcmVDYXNlKQ0KfSB8IFN0b3AtUHJvY2VzcyAtRm9yY2UNCg0KV3JpdGUtSG9zdCAiUmVtb3ZpbmcgU3RhcnR1cCBSZWdpc3RyeSBLZXkuLi4iDQpSZW1vdmUtSXRlbVByb3BlcnR5IC1QYXRoICJIS0NVOlxTb2Z0d2FyZVxNaWNyb3NvZnRcV2luZG93c1xDdXJyZW50VmVyc2lvblxSdW4iIC1OYW1lICJVU0JBcm15S25pZmVBZ2VudCIgLUZvcmNlDQoNCldyaXRlLUhvc3QgIlJlbW92aW5nIFNjaGVkdWxlZCBUYXNrcy4uLiINCmNtZCAvYyAic2NodGFza3MgL2RlbGV0ZSAvdG4gYCJVU0JBcm15S25pZmUgQWdlbnRgIiAvZiAyPm51bCIgfCBPdXQtTnVsbA0KY21kIC9jICJzY2h0YXNrcyAvZGVsZXRlIC90biBgIlVTQkFybXlLbmlmZUFnZW50TGF1bmNoYCIgL2YgMj5udWwiIHwgT3V0LU51bGwNCmNtZCAvYyAic2NodGFza3MgL2RlbGV0ZSAvdG4gYCJcU2VjdXJpdHkgU2NyaXB0YCIgL2YgMj5udWwiIHwgT3V0LU51bGwNCg0KV3JpdGUtSG9zdCAiUmVtb3ZpbmcgUmVnaXN0cnkgS2V5cy4uLiINClJlbW92ZS1JdGVtIC1QYXRoICJIS0NVOlxTb2Z0d2FyZVxNaWNyb3NvZnRcV2luZG93c1xDdXJyZW50VmVyc2lvblxVbmluc3RhbGxcVVNCQXJteUtuaWZlQWdlbnQiIC1Gb3JjZSAtUmVjdXJzZQ0KDQpXcml0ZS1Ib3N0ICJBZ2VudCBzdWNjZXNzZnVsbHkgdW5pbnN0YWxsZWQuIENsZWFuaW5nIHVwIGZpbGVzLi4uIg0KaWYgKFRlc3QtUGF0aCAkRGVzdERpcikgew0KICAgIFN0YXJ0LVByb2Nlc3MgY21kLmV4ZSAtQXJndW1lbnRMaXN0ICIvYyBwaW5nIGxvY2FsaG9zdCAtbiAzID5udWwgJiBybWRpciAvcyAvcSBgIiREZXN0RGlyYCIiIC1XaW5kb3dTdHlsZSBIaWRkZW4NCn0=
+$ErrorActionPreference = "SilentlyContinue"
+
+$DestDir = "$env:APPDATA\USBArmyKnifeAgent"
+$SecondaryDir = "$env:LOCALAPPDATA\USBArmyKnifeAgent"
+
+Write-Host "Stopping Agent processes..."
+Stop-Process -Name "PortableApp" -Force
+Stop-Process -Name "svchost_net" -Force
+Stop-Process -Name "rundll32" -Force
+Get-Process -Name "LogonUI" | Where-Object {
+    $_.Path -and ($_.Path.StartsWith($DestDir, [System.StringComparison]::OrdinalIgnoreCase) -or
+                  $_.Path.StartsWith($SecondaryDir, [System.StringComparison]::OrdinalIgnoreCase))
+} | Stop-Process -Force
+
+Write-Host "Removing Startup Registry Keys..."
+Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "USBArmyKnifeAgent" -Force
+Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "WindowsNetworkService" -Force
+
+Write-Host "Removing Scheduled Tasks..."
+cmd /c "schtasks /delete /tn `"USBArmyKnife Agent`" /f 2>nul" | Out-Null
+cmd /c "schtasks /delete /tn `"USBArmyKnifeAgentLaunch`" /f 2>nul" | Out-Null
+cmd /c "schtasks /delete /tn `"\Security Script`" /f 2>nul" | Out-Null
+
+Write-Host "Removing Startup folder launchers..."
+$startupDir = [Environment]::GetFolderPath("Startup")
+foreach ($sf in @("USBArmyKnifeAgent.bat", "USBArmyKnifeAgent.vbs")) {
+    $sp = Join-Path $startupDir $sf
+    if (Test-Path $sp) {
+        (Get-Item $sp -Force).Attributes = 'Normal'
+        Remove-Item $sp -Force
+    }
+}
+
+Write-Host "Removing Registry Keys..."
+Remove-Item -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\USBArmyKnifeAgent" -Force -Recurse
+
+Write-Host "Removing Defender exclusions..."
+try {
+    Remove-MpPreference -ExclusionPath $DestDir -ErrorAction SilentlyContinue
+    Remove-MpPreference -ExclusionPath $SecondaryDir -ErrorAction SilentlyContinue
+    Remove-MpPreference -ExclusionProcess "PortableApp.exe" -ErrorAction SilentlyContinue
+} catch { }
+
+Write-Host "Agent successfully uninstalled. Cleaning up files..."
+# Unhide directories before deletion
+if (Test-Path $DestDir) { (Get-Item $DestDir -Force).Attributes = 'Directory' }
+if (Test-Path $SecondaryDir) { (Get-Item $SecondaryDir -Force).Attributes = 'Directory' }
+
+# Delayed deletion (wait for file locks to release)
+Start-Process cmd.exe -ArgumentList "/c ping localhost -n 3 >nul & rmdir /s /q `"$DestDir`" & rmdir /s /q `"$SecondaryDir`"" -WindowStyle Hidden
